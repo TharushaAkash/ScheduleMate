@@ -58,6 +58,7 @@ dependencies:
   uuid: ^4.6.0
   flutter_svg: ^2.3.0
   flutter_dotenv: ^6.0.1
+  workmanager: ^0.10.10
 
 dev_dependencies:
   flutter_test:

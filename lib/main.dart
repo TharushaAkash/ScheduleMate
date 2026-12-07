@@ -1,70 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
-import 'providers/announcement_provider.dart';
 import 'providers/gpa_provider.dart';
 import 'providers/theme_provider.dart';
 import 'providers/timetable_provider.dart';
 import 'providers/assignment_provider.dart';
-import 'screens/auth_screen.dart';
-import 'services/notification_service.dart';
-import 'services/backup_service.dart';
+import 'providers/courseweb_auth_provider.dart';
+import 'providers/courseweb_assignment_provider.dart';
+import 'providers/courseweb_notification_provider.dart';
 import 'providers/app_notification_provider.dart';
-
-@pragma('vm:entry-point')
-Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
-  await Firebase.initializeApp();
-  debugPrint("Handling a background message: ${message.messageId}");
-  if (message.notification != null) {
-    await AppNotificationProvider.saveMessageToPrefs(
-      message.messageId ?? DateTime.now().millisecondsSinceEpoch.toString(),
-      message.notification!.title ?? 'New Message',
-      message.notification!.body ?? '',
-    );
-  }
-}
+import 'screens/auth_screen.dart';
+import 'screens/splash_screen.dart';
+import 'services/backup_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await dotenv.load(fileName: ".env");
-  
-  // Initialize Firebase
-  await Firebase.initializeApp();
-  
-  // Setup FCM Background Handler
-  FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
-  
-  // Subscribe to 'all' topic for general announcements
-  FirebaseMessaging.instance.subscribeToTopic('all');
-  
-  // Setup FCM Foreground Handler
-  FirebaseMessaging.onMessage.listen((RemoteMessage message) async {
-    final senderId = message.data['senderId'];
-    final currentUser = BackupService.instance.currentUser;
-    
-    // Ignore messages sent by ourselves!
-    if (currentUser != null && senderId == currentUser.id) return;
-    
-    if (message.notification != null) {
-      await AppNotificationProvider.saveMessageToPrefs(
-        message.messageId ?? DateTime.now().millisecondsSinceEpoch.toString(),
-        message.notification!.title ?? 'New Message',
-        message.notification!.body ?? '',
-      );
-      AppNotificationProvider.updateStream.add(null);
-      NotificationService.instance.showFCMNotification(message);
-    }
-  });
-
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
     statusBarIconBrightness: Brightness.light,
   ));
-  await NotificationService.instance.init();
-  await BackupService.instance.init();
 
   runApp(const MyApp());
 }
@@ -90,7 +44,9 @@ class MyApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => GpaProvider()),
         ChangeNotifierProvider(create: (_) => TimetableProvider()),
         ChangeNotifierProvider(create: (_) => ThemeProvider()),
-        ChangeNotifierProvider(create: (_) => AnnouncementProvider()),
+        ChangeNotifierProvider(create: (_) => CourseWebAuthProvider()..init()),
+        ChangeNotifierProvider(create: (_) => CourseWebAssignmentProvider()..loadLocalAssignments()),
+        ChangeNotifierProvider(create: (_) => CourseWebNotificationProvider()..loadLocalNotifications()),
         ChangeNotifierProvider(create: (_) => AppNotificationProvider()),
         ChangeNotifierProvider(create: (_) => AssignmentProvider()),
         ChangeNotifierProvider.value(value: BackupService.instance),
@@ -186,7 +142,7 @@ class MyApp extends StatelessWidget {
                 ),
               ),
             ),
-            home: const AuthScreen(),
+            home: const SplashScreen(),
           );
         },
       ),

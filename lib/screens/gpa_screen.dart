@@ -19,7 +19,7 @@ import '../providers/app_notification_provider.dart';
 import 'timetable_upload_screen.dart';
 import 'ca_marks_screen.dart';
 import '../services/backup_service.dart';
-import 'announcements_screen.dart';
+import 'courseweb/courseweb_notifications_screen.dart';
 import 'gpa_insight_screen.dart';
 
 // ---------------------------------------------------------------------------
@@ -986,7 +986,7 @@ class _GpaScreenState extends State<GpaScreen> {
             icon: Icons.campaign_rounded,
             isDark: isDark,
             onTap: () {
-              Navigator.push(context, MaterialPageRoute(builder: (_) => const AnnouncementsScreen()));
+              Navigator.push(context, MaterialPageRoute(builder: (_) => const CourseWebNotificationsScreen()));
             },
           ),
           const SizedBox(width: 8),
