@@ -6,6 +6,8 @@ import '../providers/assignment_provider.dart';
 import '../models/assignment_model.dart';
 import 'add_assignment_screen.dart';
 import 'assignment_details_screen.dart';
+import '../providers/courseweb_assignment_provider.dart';
+import 'courseweb/courseweb_assignments_screen.dart';
 
 // ── Design Tokens ──────────────────────────────────────────────────────────
 const _bg         = Color(0xFF080B1A);
@@ -29,6 +31,7 @@ class _AssignmentsScreenState extends State<AssignmentsScreen>
     with SingleTickerProviderStateMixin {
   late AnimationController _ctrl;
   late Animation<double> _fade;
+  int _selectedSection = 0; // 0=My Tasks, 1=CourseWeb
   int _filterIdx = 0; // 0=All, 1=Active, 2=Done
   final List<String> _filters = ['All', 'Active', 'Completed'];
 
@@ -53,7 +56,107 @@ class _AssignmentsScreenState extends State<AssignmentsScreen>
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: _bg,
-      body: Consumer<AssignmentProvider>(
+      body: Column(
+        children: [
+          SafeArea(
+            bottom: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 4),
+              child: Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(0.06),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: Colors.white.withOpacity(0.08)),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () => setState(() => _selectedSection = 0),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 200),
+                          padding: const EdgeInsets.symmetric(vertical: 9),
+                          decoration: BoxDecoration(
+                            color: _selectedSection == 0 ? _primary : Colors.transparent,
+                            borderRadius: BorderRadius.circular(12),
+                            boxShadow: _selectedSection == 0
+                                ? [BoxShadow(color: _primary.withOpacity(0.4), blurRadius: 8, offset: const Offset(0, 2))]
+                                : null,
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            'My Tasks',
+                            style: GoogleFonts.poppins(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: _selectedSection == 0 ? Colors.white : _textSecondary,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () => setState(() => _selectedSection = 1),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 200),
+                          padding: const EdgeInsets.symmetric(vertical: 9),
+                          decoration: BoxDecoration(
+                            color: _selectedSection == 1 ? _primary : Colors.transparent,
+                            borderRadius: BorderRadius.circular(12),
+                            boxShadow: _selectedSection == 1
+                                ? [BoxShadow(color: _primary.withOpacity(0.4), blurRadius: 8, offset: const Offset(0, 2))]
+                                : null,
+                          ),
+                          alignment: Alignment.center,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'CourseWeb',
+                                style: GoogleFonts.poppins(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: _selectedSection == 1 ? Colors.white : _textSecondary,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Consumer<CourseWebAssignmentProvider>(
+                                builder: (_, cwProv, __) {
+                                  final count = cwProv.dueSoonCount > 0 ? cwProv.dueSoonCount : cwProv.upcomingCount;
+                                  if (count == 0) return const SizedBox.shrink();
+                                  return Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                                    decoration: BoxDecoration(
+                                      color: cwProv.dueSoonCount > 0 ? _warning : _teal,
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Text(
+                                      '$count',
+                                      style: GoogleFonts.poppins(
+                                        fontSize: 9,
+                                        fontWeight: FontWeight.w800,
+                                        color: Colors.black87,
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: _selectedSection == 1
+                ? const CourseWebAssignmentsScreen()
+                : Consumer<AssignmentProvider>(
         builder: (context, provider, _) {
           final all      = provider.sortedAssignments;
           final filtered = _filtered(all);
@@ -142,6 +245,9 @@ class _AssignmentsScreenState extends State<AssignmentsScreen>
             ],
           );
         },
+      ),
+          ),
+        ],
       ),
     );
   }

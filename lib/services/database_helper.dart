@@ -1,12 +1,13 @@
 import 'package:path/path.dart';
 import 'package:sqflite/sqflite.dart';
 
-import '../models/announcement.dart';
 import '../models/course.dart';
 import '../models/semester.dart';
 import '../models/timetable_entry.dart';
 import '../models/room_model.dart';
 import '../models/exam_timetable_entry.dart';
+import '../models/courseweb_assignment.dart';
+import '../models/courseweb_notification.dart';
 
 class DatabaseHelper {
   DatabaseHelper._internal();
@@ -24,156 +25,297 @@ class DatabaseHelper {
     final path = join(dbPath, 'gpa_timetable_app.db');
     return openDatabase(
       path,
-      version: 10,
+      version: 11,
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 3) {
           await db.execute('DROP TABLE IF EXISTS timetable_entries');
           await db.execute('DROP TABLE IF EXISTS courses');
           await db.execute('DROP TABLE IF EXISTS semesters');
           await _createTables(db);
-          await _createAnnouncementsTable(db);
-        }
-        if (oldVersion < 4) {
-          await _createBlockedAnnouncementsTable(db);
         }
         if (oldVersion < 5) {
           await _createRoomsTable(db);
         }
-        if (oldVersion < 6) {
-          await _createExamTimetableTable(db);
-        }
-        if (oldVersion < 7) {
-          await _createExamTimetableTable(db);
-        }
-        if (oldVersion < 8) {
+        if (oldVersion < 6 || oldVersion < 7 || oldVersion < 8) {
           await _createExamTimetableTable(db);
         }
         if (oldVersion < 9) {
           try {
-            await db.execute('ALTER TABLE exam_timetable_entries ADD COLUMN examType TEXT NOT NULL DEFAULT "Final Exam"');
+            await db.execute(
+                'ALTER TABLE exam_timetable_entries ADD COLUMN examType TEXT NOT NULL DEFAULT "Final Exam"');
           } catch (_) {}
         }
         if (oldVersion < 10) {
           try {
-            await db.execute('ALTER TABLE exam_timetable_entries ADD COLUMN date TEXT NOT NULL DEFAULT ""');
-            await db.execute('ALTER TABLE exam_timetable_entries ADD COLUMN time TEXT NOT NULL DEFAULT ""');
+            await db.execute(
+                'ALTER TABLE exam_timetable_entries ADD COLUMN date TEXT NOT NULL DEFAULT ""');
+            await db.execute(
+                'ALTER TABLE exam_timetable_entries ADD COLUMN time TEXT NOT NULL DEFAULT ""');
           } catch (_) {}
+        }
+        if (oldVersion < 11) {
+          await _createCourseWebAssignmentsTable(db);
+          await _createCourseWebNotificationsTable(db);
         }
       },
       onCreate: (db, version) async {
         await _createTables(db);
-        await _createAnnouncementsTable(db);
-        await _createBlockedAnnouncementsTable(db);
         await _createRoomsTable(db);
         await _createExamTimetableTable(db);
+        await _createCourseWebAssignmentsTable(db);
+        await _createCourseWebNotificationsTable(db);
       },
     );
   }
 
+  Future<void> _createCourseWebAssignmentsTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS courseweb_assignments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        moodle_event_id TEXT NOT NULL UNIQUE,
+        moodle_assignment_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        course_name TEXT,
+        course_id TEXT,
+        assignment_url TEXT NOT NULL,
+        calendar_timestamp INTEGER,
+        opened_at TEXT,
+        due_at TEXT NOT NULL,
+        submission_status TEXT,
+        grading_status TEXT,
+        is_read INTEGER NOT NULL DEFAULT 0,
+        last_synced_at TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_cw_assignments_due_at ON courseweb_assignments(due_at)
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_cw_assignments_assign_id ON courseweb_assignments(moodle_assignment_id)
+    ''');
+  }
+
+  Future<void> _createCourseWebNotificationsTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS courseweb_notifications (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        moodle_notification_id TEXT NOT NULL UNIQUE,
+        subject TEXT NOT NULL,
+        full_content TEXT,
+        sender TEXT,
+        course_name TEXT,
+        original_url TEXT,
+        notification_created_at TEXT,
+        is_read INTEGER NOT NULL DEFAULT 0,
+        last_synced_at TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_cw_notifications_created_at ON courseweb_notifications(notification_created_at)
+    ''');
+  }
+
   Future<void> _createExamTimetableTable(Database db) async {
     await db.execute('''
-          CREATE TABLE IF NOT EXISTS exam_timetable_entries (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            subjectCode TEXT NOT NULL,
-            subjectName TEXT NOT NULL,
-            location TEXT NOT NULL,
-            dateAndTime TEXT NOT NULL,
-            date TEXT NOT NULL DEFAULT "",
-            time TEXT NOT NULL DEFAULT "",
-            seatNo TEXT NOT NULL,
-            sessionNo TEXT NOT NULL,
-            examType TEXT NOT NULL DEFAULT 'Final Exam'
-          )
-        ''');
+      CREATE TABLE IF NOT EXISTS exam_timetable_entries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        subjectCode TEXT NOT NULL,
+        subjectName TEXT NOT NULL,
+        location TEXT NOT NULL,
+        dateAndTime TEXT NOT NULL,
+        date TEXT NOT NULL DEFAULT "",
+        time TEXT NOT NULL DEFAULT "",
+        seatNo TEXT NOT NULL,
+        sessionNo TEXT NOT NULL,
+        examType TEXT NOT NULL DEFAULT 'Final Exam'
+      )
+    ''');
   }
 
   Future<void> _createRoomsTable(Database db) async {
     await db.execute('''
-          CREATE TABLE IF NOT EXISTS rooms (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            folderId TEXT UNIQUE NOT NULL,
-            roomName TEXT NOT NULL,
-            isCreator INTEGER NOT NULL DEFAULT 0
-          )
-        ''');
+      CREATE TABLE IF NOT EXISTS rooms (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        folderId TEXT UNIQUE NOT NULL,
+        roomName TEXT NOT NULL,
+        isCreator INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
   }
 
   Future<void> _createTables(Database db) async {
     await db.execute('''
-          CREATE TABLE semesters (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            year INTEGER NOT NULL,
-            semesterNumber INTEGER NOT NULL
-          )
-        ''');
+      CREATE TABLE semesters (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        year INTEGER NOT NULL,
+        semesterNumber INTEGER NOT NULL
+      )
+    ''');
     await db.execute('''
-          CREATE TABLE courses (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            semesterId INTEGER NOT NULL,
-            moduleCode TEXT NOT NULL,
-            moduleName TEXT NOT NULL,
-            creditHours REAL NOT NULL,
-            grade TEXT NOT NULL,
-            FOREIGN KEY (semesterId) REFERENCES semesters (id) ON DELETE CASCADE
-          )
-        ''');
+      CREATE TABLE courses (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        semesterId INTEGER NOT NULL,
+        moduleCode TEXT NOT NULL,
+        moduleName TEXT NOT NULL,
+        creditHours REAL NOT NULL,
+        grade TEXT NOT NULL,
+        FOREIGN KEY (semesterId) REFERENCES semesters (id) ON DELETE CASCADE
+      )
+    ''');
     await db.execute('''
-          CREATE TABLE timetable_entries (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            semester TEXT NOT NULL,
-            groupName TEXT NOT NULL,
-            subGroup TEXT NOT NULL,
-            day TEXT NOT NULL,
-            startTime TEXT NOT NULL,
-            endTime TEXT NOT NULL,
-            moduleCode TEXT NOT NULL,
-            moduleName TEXT NOT NULL,
-            venue TEXT NOT NULL,
-            lecturer TEXT NOT NULL
-          )
-        ''');
+      CREATE TABLE timetable_entries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        semester TEXT NOT NULL,
+        groupName TEXT NOT NULL,
+        subGroup TEXT NOT NULL,
+        day TEXT NOT NULL,
+        startTime TEXT NOT NULL,
+        endTime TEXT NOT NULL,
+        moduleCode TEXT NOT NULL,
+        moduleName TEXT NOT NULL,
+        venue TEXT NOT NULL,
+        lecturer TEXT NOT NULL
+      )
+    ''');
   }
 
-  Future<void> _createAnnouncementsTable(Database db) async {
-    await db.execute('''
-          CREATE TABLE IF NOT EXISTS announcements (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            title TEXT NOT NULL,
-            snippet TEXT NOT NULL,
-            author TEXT NOT NULL,
-            dateText TEXT NOT NULL,
-            sourceUrl TEXT NOT NULL,
-            courseLabel TEXT NOT NULL,
-            importedAt TEXT NOT NULL,
-            isRead INTEGER NOT NULL DEFAULT 0,
-            dedupeKey TEXT UNIQUE
-          )
-        ''');
+  // ---------- CourseWeb Assignments ----------
+
+  Future<int> upsertCourseWebAssignment(CourseWebAssignment a) async {
+    final db = await database;
+    return await db.transaction((txn) async {
+      // 1. Check if record with the same event ID exists
+      final byEvent = await txn.query(
+        'courseweb_assignments',
+        where: 'moodle_event_id = ?',
+        whereArgs: [a.moodleEventId],
+      );
+
+      final nowIso = DateTime.now().toIso8601String();
+
+      if (byEvent.isNotEmpty) {
+        final existingId = byEvent.first['id'] as int;
+        final map = a.toMap();
+        map.remove('id');
+        map.remove('created_at');
+        map['updated_at'] = nowIso;
+        await txn.update(
+          'courseweb_assignments',
+          map,
+          where: 'id = ?',
+          whereArgs: [existingId],
+        );
+        return existingId;
+      }
+
+      // 2. Check if an assignment with same moodle_assignment_id exists (e.g. event ID changed or re-scheduled)
+      final byAssignment = await txn.query(
+        'courseweb_assignments',
+        where: 'moodle_assignment_id = ?',
+        whereArgs: [a.moodleAssignmentId],
+      );
+
+      if (byAssignment.isNotEmpty) {
+        final existingId = byAssignment.first['id'] as int;
+        final map = a.toMap();
+        map.remove('id');
+        map.remove('created_at');
+        map['updated_at'] = nowIso;
+        await txn.update(
+          'courseweb_assignments',
+          map,
+          where: 'id = ?',
+          whereArgs: [existingId],
+        );
+        return existingId;
+      }
+
+      // 3. New assignment
+      return await txn.insert(
+        'courseweb_assignments',
+        a.toMap()..remove('id'),
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    });
   }
 
-  Future<void> _createBlockedAnnouncementsTable(Database db) async {
-    await db.execute('''
-          CREATE TABLE IF NOT EXISTS blocked_announcement_keys (
-            dedupeKey TEXT PRIMARY KEY
-          )
-        ''');
+  Future<List<CourseWebAssignment>> getCourseWebAssignments() async {
+    final db = await database;
+    final rows = await db.query(
+      'courseweb_assignments',
+      orderBy: 'due_at ASC',
+    );
+    return rows.map((r) => CourseWebAssignment.fromMap(r)).toList();
   }
 
-  // ---------- Announcements ----------
-  Future<int> insertAnnouncementIfNew(Announcement a) async {
+  Future<CourseWebAssignment?> getCourseWebAssignmentById(int id) async {
+    final db = await database;
+    final rows = await db.query(
+      'courseweb_assignments',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    if (rows.isEmpty) return null;
+    return CourseWebAssignment.fromMap(rows.first);
+  }
+
+  Future<CourseWebAssignment?> getCourseWebAssignmentByEventId(String eventId) async {
+    final db = await database;
+    final rows = await db.query(
+      'courseweb_assignments',
+      where: 'moodle_event_id = ?',
+      whereArgs: [eventId],
+    );
+    if (rows.isEmpty) return null;
+    return CourseWebAssignment.fromMap(rows.first);
+  }
+
+  Future<void> markCourseWebAssignmentRead(int id) async {
+    final db = await database;
+    await db.update(
+      'courseweb_assignments',
+      {'is_read': 1, 'updated_at': DateTime.now().toIso8601String()},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<void> deleteCourseWebAssignment(int id) async {
+    final db = await database;
+    await db.delete('courseweb_assignments', where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<void> clearCourseWebAssignments() async {
+    final db = await database;
+    await db.delete('courseweb_assignments');
+  }
+
+  Future<void> deleteCorruptedCourseWebAssignments() async {
+    final db = await database;
+    await db.delete(
+      'courseweb_assignments',
+      where: "LOWER(TRIM(title)) = 'blocks' OR LOWER(TRIM(title)) = 'assignment' OR title = ''",
+    );
+  }
+
+  // ---------- CourseWeb Notifications ----------
+
+  Future<int> insertCourseWebNotificationIfNew(CourseWebNotification n) async {
     final db = await database;
     try {
-      // Check if this key was previously deleted (blocked)
-      final blocked = await db.query(
-        'blocked_announcement_keys',
-        where: 'dedupeKey = ?',
-        whereArgs: [a.dedupeKey],
+      final existing = await db.query(
+        'courseweb_notifications',
+        where: 'moodle_notification_id = ?',
+        whereArgs: [n.moodleNotificationId],
       );
-      if (blocked.isNotEmpty) return 0;
+      if (existing.isNotEmpty) return 0;
 
       return await db.insert(
-        'announcements',
-        {...a.toMap()..remove('id'), 'dedupeKey': a.dedupeKey},
+        'courseweb_notifications',
+        n.toMap()..remove('id'),
         conflictAlgorithm: ConflictAlgorithm.ignore,
       );
     } catch (_) {
@@ -181,45 +323,52 @@ class DatabaseHelper {
     }
   }
 
-  Future<List<Announcement>> getAnnouncements() async {
+  Future<List<CourseWebNotification>> getCourseWebNotifications() async {
     final db = await database;
-    final rows = await db.query('announcements', orderBy: 'id DESC');
-    return rows.map((r) => Announcement.fromMap(r)).toList();
+    final rows = await db.query(
+      'courseweb_notifications',
+      orderBy: 'notification_created_at DESC, id DESC',
+    );
+    return rows.map((r) => CourseWebNotification.fromMap(r)).toList();
   }
 
-  Future<void> markAnnouncementRead(int id) async {
+  Future<CourseWebNotification?> getCourseWebNotificationById(int id) async {
     final db = await database;
-    await db.update('announcements', {'isRead': 1},
-        where: 'id = ?', whereArgs: [id]);
+    final rows = await db.query(
+      'courseweb_notifications',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    if (rows.isEmpty) return null;
+    return CourseWebNotification.fromMap(rows.first);
   }
 
-  Future<void> markAllAnnouncementsRead() async {
+  Future<void> markCourseWebNotificationRead(int id) async {
     final db = await database;
-    await db.update('announcements', {'isRead': 1});
+    await db.update(
+      'courseweb_notifications',
+      {'is_read': 1},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
   }
 
-  Future<void> deleteAnnouncement(int id) async {
+  Future<void> markAllCourseWebNotificationsRead() async {
     final db = await database;
-    // First, save the dedupeKey to the blocked list so it won't re-appear on next fetch
-    final rows =
-        await db.query('announcements', where: 'id = ?', whereArgs: [id]);
-    if (rows.isNotEmpty) {
-      final key = rows.first['dedupeKey'] as String?;
-      if (key != null && key.isNotEmpty) {
-        await db.insert(
-          'blocked_announcement_keys',
-          {'dedupeKey': key},
-          conflictAlgorithm: ConflictAlgorithm.ignore,
-        );
-      }
-    }
-    await db.delete('announcements', where: 'id = ?', whereArgs: [id]);
+    await db.update('courseweb_notifications', {'is_read': 1});
   }
 
-  Future<void> clearAnnouncements() async {
+  Future<void> deleteCourseWebNotification(int id) async {
     final db = await database;
-    await db.delete('announcements');
+    await db.delete('courseweb_notifications', where: 'id = ?', whereArgs: [id]);
   }
+
+  Future<void> clearCourseWebNotifications() async {
+    final db = await database;
+    await db.delete('courseweb_notifications');
+  }
+
+  // ---------- Semesters ----------
 
   Future<int> insertSemester(Semester s) async {
     final db = await database;
@@ -243,6 +392,7 @@ class DatabaseHelper {
   }
 
   // ---------- Courses ----------
+
   Future<int> insertCourse(Course c) async {
     final db = await database;
     return db.insert('courses', c.toMap()..remove('id'));
@@ -250,8 +400,7 @@ class DatabaseHelper {
 
   Future<List<Course>> getCoursesForSemester(int semesterId) async {
     final db = await database;
-    final rows = await db
-        .query('courses', where: 'semesterId = ?', whereArgs: [semesterId]);
+    final rows = await db.query('courses', where: 'semesterId = ?', whereArgs: [semesterId]);
     return rows.map((r) => Course.fromMap(r)).toList();
   }
 
@@ -266,11 +415,10 @@ class DatabaseHelper {
   }
 
   // ---------- Timetable ----------
+
   Future<void> replaceTimetableEntries(List<TimetableEntry> entries) async {
     final db = await database;
     final batch = db.batch();
-    // Clear entries for the (semester, group) combos being replaced,
-    // so multiple groups/years can coexist locally, but old garbage sub-groups are removed.
     final keys = entries.map((e) => '${e.semester}|${e.group}').toSet();
     for (final key in keys) {
       final parts = key.split('|');
@@ -346,6 +494,7 @@ class DatabaseHelper {
   }
 
   // ---------- Rooms ----------
+
   Future<int> insertRoom(RoomModel room) async {
     final db = await database;
     return await db.insert(
@@ -372,6 +521,7 @@ class DatabaseHelper {
   }
 
   // ---------- Exam Timetable ----------
+
   Future<int> insertExamEntry(ExamTimetableEntry entry) async {
     final db = await database;
     return await db.insert(
